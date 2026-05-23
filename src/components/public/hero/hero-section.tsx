@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHeroFrames } from "./use-hero-frames";
 
 const NARRATIVE_STAGES = [
@@ -60,6 +61,30 @@ export function HeroSection() {
   const { containerRef, activeStage, frameProgress, prefersReducedMotion } = useHeroFrames();
   const activeContent = NARRATIVE_STAGES.find((stage) => stage.stage === activeStage) ?? NARRATIVE_STAGES[0];
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [isVideoReady, setIsVideoReady] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const markReady = () => setIsVideoReady(true);
+    const markUnavailable = () => setIsVideoReady(false);
+
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      markReady();
+    }
+
+    video.addEventListener("loadedmetadata", markReady);
+    video.addEventListener("canplay", markReady);
+    video.addEventListener("error", markUnavailable);
+    video.load();
+
+    return () => {
+      video.removeEventListener("loadedmetadata", markReady);
+      video.removeEventListener("canplay", markReady);
+      video.removeEventListener("error", markUnavailable);
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -67,7 +92,11 @@ export function HeroSection() {
 
     const syncVideoTime = () => {
       if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-      video.currentTime = prefersReducedMotion ? 0 : frameProgress * video.duration;
+      try {
+        video.currentTime = prefersReducedMotion ? 0 : frameProgress * video.duration;
+      } catch {
+        setIsVideoReady(false);
+      }
     };
 
     if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
@@ -84,9 +113,17 @@ export function HeroSection() {
       <div className="jlf-hero">
         {/* Frame canvas */}
         <div className="jlf-hero__canvas" aria-hidden="true">
+          <Image
+            className="jlf-hero__poster"
+            src="/hero/hero-poster.jpg"
+            alt=""
+            fill
+            sizes="100vw"
+            loading="eager"
+          />
           <video
             ref={videoRef}
-            className="jlf-hero__frame jlf-hero__frame--active"
+            className={`jlf-hero__frame${isVideoReady ? " jlf-hero__frame--active" : ""}`}
             src="/hero/courtroom-journey.mp4"
             poster="/hero/hero-poster.jpg"
             preload="auto"
